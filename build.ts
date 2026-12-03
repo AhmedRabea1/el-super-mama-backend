@@ -26,7 +26,12 @@ const allowlist = [
   "memorystore",
   "multer",
   "nanoid",
-  "node-cron",
+  // NOT bundled, deliberately: node-cron ships dual ESM/CJS builds, and
+  // esbuild's bundling-time resolution picks the ESM one here, which uses
+  // `import.meta.url` for an optional feature — that breaks when inlined
+  // into our CJS output (`import.meta.url` becomes `undefined`, crashing
+  // the entrypoint at load time). Left external so Node's own `require()`
+  // resolves the safe CJS build from node_modules at runtime instead.
   "nodemailer",
   "passport",
   "passport-local",
