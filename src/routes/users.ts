@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { db } from "../db";
-import { appUsersTable, assessmentsTable, calorieGoalsTable, phasesTable, programsTable, subscriptionsTable, workoutCompletionsTable } from "../db";
-import { eq, and, sql } from "drizzle-orm";
+import { appUsersTable, assessmentsTable, calorieGoalsTable, phasesTable, programsTable, pushTokensTable, subscriptionsTable, workoutCompletionsTable } from "../db";
+import { eq, and, ne, sql } from "drizzle-orm";
 import { requireUser } from "../middlewares/auth.js";
 import { formatUser } from "./appAuth.js";
 
@@ -435,6 +435,53 @@ router.get("/users/me/calories", requireUser, requireNutritionSubscriber, async 
     res.json(formatCalorieGoal(row));
   } catch (err) {
     console.error("[GET /users/me/calories]", err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+const PUSH_PLATFORMS = new Set(["ios", "android"]);
+const PUSH_LANGUAGES = new Set(["en", "ar"]);
+
+// POST /users/me/push-token — upsert the caller's push token. One row per
+// user: a reinstall/new device replaces the old token rather than adding a
+// second row.
+router.post("/users/me/push-token", requireUser, async (req, res) => {
+  try {
+    const userId = req.appUser!.userId;
+    const { token, platform, language } = req.body as { token?: string; platform?: string; language?: string };
+
+    if (!token || !platform || !language) {
+      res.status(400).json({ error: "token, platform, and language are required" });
+      return;
+    }
+    if (!PUSH_PLATFORMS.has(platform)) {
+      res.status(400).json({ error: "platform must be 'ios' or 'android'" });
+      return;
+    }
+    if (!PUSH_LANGUAGES.has(language)) {
+      res.status(400).json({ error: "language must be 'en' or 'ar'" });
+      return;
+    }
+
+    await db.transaction(async (tx) => {
+      // This exact token may already be sitting on a different user's row
+      // (shared/reused device, a different account logged in previously) —
+      // free it up first so the unique constraint on `token` doesn't reject
+      // the upsert below.
+      await tx.delete(pushTokensTable).where(and(eq(pushTokensTable.token, token), ne(pushTokensTable.userId, userId)));
+
+      await tx
+        .insert(pushTokensTable)
+        .values({ userId, token, platform, language })
+        .onConflictDoUpdate({
+          target: pushTokensTable.userId,
+          set: { token, platform, language, updatedAt: new Date() },
+        });
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[POST /users/me/push-token]", err);
     res.status(500).json({ error: "Internal server error" });
   }
 });

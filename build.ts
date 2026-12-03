@@ -26,6 +26,7 @@ const allowlist = [
   "memorystore",
   "multer",
   "nanoid",
+  "node-cron",
   "nodemailer",
   "passport",
   "passport-local",
