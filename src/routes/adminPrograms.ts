@@ -264,17 +264,18 @@ router.get("/admin/programs/:programId/phases", requireAdmin, async (req, res) =
 router.post("/admin/programs/:programId/phases", requireAdmin, async (req, res) => {
   try {
     const programId = Number(req.params.programId);
-    const { name, description, orderIndex, planIds } = req.body as {
+    const { name, description, orderIndex, isHidden, planIds } = req.body as {
       name: string;
       description?: string;
       orderIndex?: number;
+      isHidden?: boolean;
       planIds?: number[];
     };
     const ids = cleanPlanIds(planIds);
     const phase = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(phasesTable)
-        .values({ programId, name, description, orderIndex: orderIndex ?? 0 })
+        .values({ programId, name, description, orderIndex: orderIndex ?? 0, isHidden: isHidden ?? false })
         .returning();
       if (ids.length > 0) {
         await tx.insert(phasePlansTable).values(ids.map((planId) => ({ phaseId: created.id, planId })));
@@ -321,16 +322,17 @@ router.get("/admin/phases/:phaseId", requireAdmin, async (req, res) => {
 router.put("/admin/phases/:phaseId", requireAdmin, async (req, res) => {
   try {
     const phaseId = Number(req.params.phaseId);
-    const { name, description, orderIndex, planIds } = req.body as {
+    const { name, description, orderIndex, isHidden, planIds } = req.body as {
       name?: string;
       description?: string;
       orderIndex?: number;
+      isHidden?: boolean;
       planIds?: number[];
     };
     const updated = await db.transaction(async (tx) => {
       const [phase] = await tx
         .update(phasesTable)
-        .set({ name, description, orderIndex, updatedAt: new Date() })
+        .set({ name, description, orderIndex, isHidden, updatedAt: new Date() })
         .where(eq(phasesTable.id, phaseId))
         .returning();
       if (!phase) return null;
@@ -354,6 +356,34 @@ router.put("/admin/phases/:phaseId", requireAdmin, async (req, res) => {
       res.status(400).json({ error: "One or more planId values do not exist" });
       return;
     }
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// PATCH /admin/phases/:phaseId/visibility — quick show/hide toggle, separate
+// from the full edit form above. A hidden phase stays fully visible/editable
+// here in the admin portal; it's excluded only from the public, app-facing
+// phase listings (GET /programs/:slug and GET /programs/:programId/phases/:phaseId).
+router.patch("/admin/phases/:phaseId/visibility", requireAdmin, async (req, res) => {
+  try {
+    const phaseId = Number(req.params.phaseId);
+    const { isHidden } = req.body as { isHidden?: boolean };
+    if (typeof isHidden !== "boolean") {
+      res.status(400).json({ error: "isHidden (boolean) is required" });
+      return;
+    }
+    const [updated] = await db
+      .update(phasesTable)
+      .set({ isHidden, updatedAt: new Date() })
+      .where(eq(phasesTable.id, phaseId))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: "Phase not found" });
+      return;
+    }
+    res.json(updated);
+  } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Internal server error" });
   }

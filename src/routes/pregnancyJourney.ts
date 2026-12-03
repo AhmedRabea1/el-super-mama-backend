@@ -44,7 +44,7 @@ router.get("/programs/pregnancy-journey/week", async (req, res) => {
     const [phase] = await db
       .select()
       .from(phasesTable)
-      .where(and(eq(phasesTable.programId, program.id), eq(phasesTable.name, phaseName)))
+      .where(and(eq(phasesTable.programId, program.id), eq(phasesTable.name, phaseName), eq(phasesTable.isHidden, false)))
       .limit(1);
     if (!phase) {
       res.status(404).json({ error: `No ${phaseName} phase configured yet` });

@@ -13,7 +13,7 @@ import {
   dailyTargetsTable,
   foodTipsTable,
 } from "../db";
-import { eq, asc } from "drizzle-orm";
+import { eq, and, asc } from "drizzle-orm";
 import type { Exercise } from "../db";
 
 const router = Router();
@@ -156,7 +156,7 @@ router.get("/programs/:slug", async (req, res) => {
     const phases = await db
       .select()
       .from(phasesTable)
-      .where(eq(phasesTable.programId, program.id))
+      .where(and(eq(phasesTable.programId, program.id), eq(phasesTable.isHidden, false)))
       .orderBy(asc(phasesTable.orderIndex));
 
     const phasesWithContent = await Promise.all(
@@ -184,7 +184,7 @@ router.get("/programs/:programId/phases/:phaseId", async (req, res) => {
       .from(phasesTable)
       .where(eq(phasesTable.id, phaseId))
       .limit(1);
-    if (!phase || phase.programId !== programId) {
+    if (!phase || phase.programId !== programId || phase.isHidden) {
       res.status(404).json({ error: "Phase not found for this program" });
       return;
     }
